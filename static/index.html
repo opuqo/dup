@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dup — дубликаты фотографий</title>
+<style>
+:root{--bg:#0f1317;--panel:#171c22;--panel2:#212932;--border:#2a333e;--text:#e8eaed;--muted:#98a2ad;--accent:#4da3ff;--danger:#ff5f56;--ok:#3ecf72}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;gap:12px;align-items:center;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap}
+h1{font-size:16px;margin:0;color:var(--accent)}
+#scanForm{display:flex;gap:10px;align-items:center;flex:1;min-width:340px}
+input[type=text]{flex:1;min-width:220px;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 10px}
+input[type=text]:focus{outline:none;border-color:var(--accent)}
+input[type=number]{width:64px;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:7px 8px}
+input[type=number]:focus{outline:none;border-color:var(--accent)}
+.chk{display:flex;gap:6px;align-items:center;color:var(--muted);white-space:nowrap;cursor:pointer}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 14px;cursor:pointer;font-size:14px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#08121f;font-weight:600}
+button.danger{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}
+#statusBar{padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--border)}
+#statusBar:empty{display:none;border:0;padding:0}
+.progress{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:8px}
+.progress i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.scanline{font-size:13px;color:var(--muted)}
+.stats{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.stats b{color:var(--text)}
+.stats a{color:var(--accent)}
+.err{color:var(--danger)}
+main{flex:1;display:flex;min-height:0}
+aside{width:250px;flex:none;overflow-y:auto;background:var(--panel);border-right:1px solid var(--border);padding:10px}
+.sidehead{font-size:12px;color:var(--muted);margin:2px 6px 10px}
+.gitem{display:flex;gap:10px;align-items:center;width:100%;border:0;background:none;padding:6px;border-radius:8px;text-align:left;margin-bottom:2px;color:var(--text)}
+.gitem:hover{background:var(--panel2)}
+.gitem.active{background:var(--panel2);outline:1px solid var(--accent)}
+.gitem.resolved{opacity:.45}
+.gitem img{width:44px;height:44px;object-fit:cover;border-radius:5px;background:var(--panel2);flex:none}
+.gitem .t{font-size:13px}
+.gitem .n{font-size:12px;color:var(--muted)}
+#viewer{flex:1;overflow-y:auto;padding:16px}
+.ghead{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.gt{flex:1;font-size:15px}
+.gt .n{color:var(--muted);font-size:12px;margin-left:8px}
+.done{background:rgba(62,207,114,.1);color:var(--ok);border:1px solid rgba(62,207,114,.35);padding:8px 12px;border-radius:6px;margin-bottom:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.card.trashed{opacity:.45}
+.imgwrap{position:relative;background:var(--panel2);aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;cursor:zoom-in;min-height:180px}
+.imgwrap img{max-width:100%;max-height:100%;object-fit:contain}
+.imgwrap.noimg::before{content:'Превью недоступно';color:var(--muted);font-size:13px}
+.imgwrap .num{position:absolute;top:8px;left:8px;background:rgba(15,19,23,.8);border:1px solid var(--border);color:var(--text);font-size:12px;font-weight:600;padding:1px 7px;border-radius:6px}
+.meta{padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.badge{align-self:flex-start;font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px}
+.badge.orig{background:rgba(77,163,255,.15);color:var(--accent)}
+.badge.dup{background:rgba(255,95,86,.15);color:var(--danger)}
+.name{font-weight:600;word-break:break-all}
+.path{font-size:12px;color:var(--muted);word-break:break-all}
+.row{font-size:12px;color:var(--muted)}
+.actions{display:flex;gap:8px;margin-top:6px}
+.intrash{color:var(--ok);font-size:13px;align-self:center}
+.empty{color:var(--muted);padding:48px;text-align:center}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--danger);color:#fff;padding:10px 18px;border-radius:8px;display:none;max-width:80vw}
+</style>
+</head>
+<body>
+<header>
+<h1>dup · дубликаты фотографий</h1>
+<form id="scanForm">
+<input type="text" id="root" placeholder="Путь к папке с фотографиями">
+<label class="chk"><input type="checkbox" id="all"> все файлы</label>
+<label class="chk"><input type="checkbox" id="similar"> похожие</label>
+<input type="number" id="threshold" value="15" min="0" max="64" title="Порог расстояния Хэмминга (0..64)" hidden>
+<button class="primary" type="submit">Сканировать</button>
+</form>
+</header>
+<div id="statusBar"></div>
+<main>
+<aside id="groups"><div class="empty" style="padding:16px">Укажите папку и нажмите «Сканировать»</div></aside>
+<section id="viewer"></section>
+</main>
+<div id="toast"></div>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+let groups=[],cur=0,pollTimer=null,armTimer=null,advTimer=null;
+
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function base(p){const i=p.lastIndexOf('/');return i<0?p:p.slice(i+1)}
+function fmtBytes(n){if(!Number.isFinite(n))return'';const u=1024;if(n<u)return n+' B';let d=u,e=0;for(let m=n/u;m>=u;m/=u){d*=u;e++}return(n/d).toFixed(1)+' '+'KMGTPE'[e]+'iB'}
+function fmtDate(s){const d=new Date(s);return isNaN(d)?'':d.toLocaleString('ru-RU')}
+function plural(n,one,few,many){const m=n%100;if(m>=11&&m<=14)return many;const k=n%10;if(k===1)return one;if(k>=2&&k<=4)return few;return many}
+function imgURL(f,w){return '/api/image?path='+encodeURIComponent(f.path)+(w?'&w='+w:'')}
+
+async function api(path,opts){
+	const res=await fetch(path,opts);
+	if(!res.ok)throw new Error((await res.text())||('HTTP '+res.status));
+	const ct=res.headers.get('Content-Type')||'';
+	return ct.includes('json')?res.json():null;
+}
+async function post(url,obj){return api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)})}
+
+let toastTimer=null;
+function toast(msg){
+	const t=$('#toast');
+	t.textContent=msg;
+	t.style.display='block';
+	clearTimeout(toastTimer);
+	toastTimer=setTimeout(()=>{t.style.display='none'},4000);
+}
+
+function renderStatus(st){
+	const bar=$('#statusBar');
+	if(st.status==='scanning'){
+		const pct=st.total?Math.min(100,Math.round(st.files*100/st.total)):null;
+		bar.innerHTML='<div class="scanline">'+esc(st.label||'Сканирование')+': '+st.files+(st.total?' / '+st.total:'')+(st.bytes?' · '+fmtBytes(st.bytes):'')+'</div>'+
+			'<div class="progress">'+(pct!==null?'<i style="width:'+pct+'%"></i>':'')+'</div>';
+	}else if(st.status==='done'&&st.stats){
+		const s=st.stats;
+		bar.innerHTML='<div class="stats">'+
+			'<span>Просканировано: <b>'+s.scanned+'</b> ('+fmtBytes(s.totalBytes)+')</span>'+
+			'<span>Групп: <b>'+s.groups+'</b></span>'+
+			'<span>Дубликатов: <b>'+s.dups+'</b></span>'+
+			'<span>Можно освободить: <b>'+fmtBytes(s.reclaim)+'</b></span>'+
+			(s.errors?'<span>Ошибок: <b>'+s.errors+'</b></span>':'')+
+			(s.skipped?'<span>Пропущено: <b>'+s.skipped+'</b></span>':'')+
+			(st.report?'<a href="/api/report" download>Скачать CSV</a>':'')+
+			(!st.similar?'<button id="trashAll">Удалить все дубликаты</button>':'')+
+			'</div>';
+		const tb=$('#trashAll');
+		if(tb)tb.onclick=()=>{
+			if(tb.dataset.armed)doTrashAll(tb);
+			else{
+				disarm();
+				tb.dataset.armed='1';
+				tb.textContent='Точно?';
+				tb.classList.add('danger');
+				armTimer=setTimeout(disarm,2500);
+			}
+		};
+	}else if(st.status==='error'){
+		bar.innerHTML='<span class="err">'+esc(st.error||'')+'</span>';
+	}else{
+		bar.innerHTML='';
+	}
+}
+
+function poll(){
+	clearInterval(pollTimer);
+	pollTimer=setInterval(async()=>{
+		let st;
+		try{st=await api('/api/status')}catch(e){return}
+		renderStatus(st);
+		if(st.status!=='scanning'){
+			clearInterval(pollTimer);
+			if(st.status==='error'){$('#viewer').innerHTML='<div class="empty">'+esc(st.error||'')+'</div>'}
+			if(st.status==='done')loadGroups();
+		}
+	},500);
+}
+
+async function loadGroups(){
+	let data;
+	try{data=await api('/api/groups')}catch(e){toast(e.message);return}
+	groups=data.groups||[];
+	if(!groups.length){
+		$('#viewer').innerHTML='<div class="empty">Дубликаты не найдены.</div>';
+		renderSidebar();
+		return;
+	}
+	cur=nextUnresolvedFrom(0);
+	render();
+}
+
+function nextUnresolvedFrom(i){
+	const n=groups.length;
+	for(let k=0;k<n;k++){
+		const idx=(i+k)%n;
+		if(!groups[idx].resolved)return idx;
+	}
+	return i%n;
+}
+
+function renderSidebar(){
+	const aside=$('#groups');
+	const unresolved=groups.filter(g=>!g.resolved).length;
+	let html='<div class="sidehead">Обработано: '+(groups.length-unresolved)+' из '+groups.length+'</div>';
+	groups.forEach((g,i)=>{
+		const f=g.files[0];
+		html+='<button class="gitem'+(i===cur?' active':'')+(g.resolved?' resolved':'')+'" data-i="'+i+'">'+
+			'<img loading="lazy" src="'+esc(imgURL(f,280))+'" alt="" onerror="this.remove()">'+
+			'<span><span class="t">Группа '+g.id+'</span><br><span class="n">'+g.files.length+' '+plural(g.files.length,'файл','файла','файлов')+' · '+fmtBytes(g.size)+'</span></span></button>';
+	});
+	if(!groups.length)html+='<div class="empty" style="padding:16px">Групп нет</div>';
+	aside.innerHTML=html;
+	aside.querySelectorAll('.gitem').forEach(b=>{b.onclick=()=>{cur=+b.dataset.i;render()}});
+}
+
+function render(){
+	clearTimeout(advTimer);
+	renderSidebar();
+	const v=$('#viewer');
+	const g=groups[cur];
+	if(!g){v.innerHTML='<div class="empty">Дубликаты не найдены.</div>';return}
+	let html='<div class="ghead">'+
+		'<button id="prev">← Назад</button>'+
+		'<div class="gt">Группа '+g.id+' из '+groups.length+'<span class="n">'+fmtBytes(g.size)+' · '+((g.hash||'').startsWith('p:')?'pHash ':'sha256 ')+esc((g.hash||'').replace(/^p:/,'').slice(0,8))+'</span></div>'+
+		'<button id="next" class="primary">Далее →</button></div>';
+	if(g.resolved)html+='<div class="done">Группа обработана: остался один файл, лишние удалены в корзину.</div>';
+	html+='<div class="cards">';
+	for(const [i,f] of g.files.entries()){
+		html+='<div class="card'+(f.trashed?' trashed':'')+'">'+
+			'<div class="imgwrap" data-full="'+esc(imgURL(f,0))+'">'+
+			(!f.trashed&&i<9?'<span class="num" title="Клавиша '+(i+1)+'">'+(i+1)+'</span>':'')+
+			'<img loading="lazy" src="'+esc(imgURL(f,1100))+'" alt="" onerror="this.onerror=null;this.parentNode.classList.add(\'noimg\');this.remove()">'+
+			'</div>'+
+			'<div class="meta">'+
+			'<span class="badge '+(f.original?'orig':'dup')+'">'+(f.original?'Оригинал':'Дубликат')+'</span>'+
+			'<div class="name">'+esc(base(f.path))+'</div>'+
+			'<div class="path">'+esc(f.path)+'</div>'+
+			'<div class="row">'+fmtBytes(f.size)+' · '+esc(fmtDate(f.mtime))+'</div>'+
+			'<div class="actions">'+
+			(f.trashed?'<span class="intrash">В корзине</span>':
+				'<button class="trash" data-idx="'+i+'" data-path="'+esc(f.path)+'">В корзину</button>'+
+				'<button class="reveal" data-path="'+esc(f.path)+'">Показать в папке</button>')+
+			'</div></div></div>';
+	}
+	html+='</div>';
+	v.innerHTML=html;
+	bindGroup();
+}
+
+function disarm(){
+	clearTimeout(armTimer);
+	document.querySelectorAll('button.trash[data-armed]').forEach(b=>{
+		delete b.dataset.armed;
+		b.textContent='В корзину';
+		b.classList.remove('danger');
+	});
+	const tb=$('#trashAll');
+	if(tb&&tb.dataset.armed){
+		delete tb.dataset.armed;
+		tb.textContent='Удалить все дубликаты';
+		tb.classList.remove('danger');
+	}
+}
+
+function bindGroup(){
+	$('#prev').onclick=()=>{cur=(cur-1+groups.length)%groups.length;render()};
+	$('#next').onclick=()=>{cur=nextUnresolvedFrom(cur+1);render()};
+	disarm();
+	document.querySelectorAll('#viewer button.trash').forEach(b=>{
+		b.onclick=()=>{
+			if(b.dataset.armed)doTrash(b.dataset.path);
+			else{
+				disarm();
+				b.dataset.armed='1';
+				b.textContent='Точно?';
+				b.classList.add('danger');
+				armTimer=setTimeout(disarm,2500);
+			}
+		};
+	});
+	document.querySelectorAll('#viewer button.reveal').forEach(b=>{
+		b.onclick=async()=>{
+			try{await post('/api/reveal',{path:b.dataset.path})}catch(e){toast(e.message)}
+		};
+	});
+	document.querySelectorAll('#viewer .imgwrap').forEach(el=>{
+		el.onclick=()=>{if(el.querySelector('img'))window.open(el.dataset.full,'_blank')};
+	});
+}
+
+async function doTrash(path){
+	try{await post('/api/trash',{path})}
+	catch(e){disarm();toast(e.message);return}
+	const g=groups[cur];
+	g.files.forEach(f=>{if(f.path===path)f.trashed=true});
+	g.resolved=g.files.filter(f=>!f.trashed).length<=1;
+	render();
+	if(g.resolved){
+		const next=nextUnresolvedFrom(cur+1);
+		if(next!==cur)advTimer=setTimeout(()=>{cur=next;render()},700);
+	}
+}
+
+async function doTrashAll(b){
+	disarm();
+	b.disabled=true;
+	b.textContent='Удаляю…';
+	let res;
+	try{res=await post('/api/trash-all',{})}
+	catch(e){toast(e.message);b.disabled=false;b.textContent='Удалить все дубликаты';return}
+	await loadGroups();
+	try{renderStatus(await api('/api/status'))}catch(e){b.disabled=false;b.textContent='Удалить все дубликаты'}
+	if(res.errors&&res.errors.length)toast(res.errors.join('; '));
+}
+
+async function startScan(){
+	try{await post('/api/scan',{root:$('#root').value.trim(),all:$('#all').checked,similar:$('#similar').checked,threshold:parseInt($('#threshold').value,10)})}
+	catch(err){toast(err.message);return}
+	groups=[];cur=0;
+	$('#viewer').innerHTML='<div class="empty">Сканирование…</div>';
+	renderSidebar();
+	poll();
+}
+
+$('#scanForm').addEventListener('submit',async e=>{
+	e.preventDefault();
+	startScan();
+});
+
+$('#similar').addEventListener('change',()=>{$('#threshold').hidden=!$('#similar').checked});
+
+document.addEventListener('keydown',e=>{
+	if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;
+	if(!groups.length)return;
+	if(e.key==='ArrowLeft'){cur=(cur-1+groups.length)%groups.length;render()}
+	else if(e.key==='ArrowRight'){cur=nextUnresolvedFrom(cur+1);render()}
+	else if(e.key>='1'&&e.key<='9'){
+		if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+		const b=document.querySelector('#viewer button.trash[data-idx="'+(+e.key-1)+'"]');
+		if(b)b.click();
+	}
+});
+
+async function init(){
+	const st=await api('/api/status');
+	if(st.root)$('#root').value=st.root;
+	if(st.similar){$('#similar').checked=true;$('#threshold').hidden=false}
+	if(typeof st.threshold==='number')$('#threshold').value=st.threshold;
+	if(st.status==='scanning')poll();
+	else if(st.status==='done'){renderStatus(st);loadGroups()}
+	else if(st.status==='error')renderStatus(st);
+	else if(st.root)startScan();
+}
+init();
+</script>
+</body>
+</html>
